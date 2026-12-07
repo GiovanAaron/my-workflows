@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialImport,importAction,applyIncident,mergeLedger} from '../lib/simulations.mjs';
+import {workflows} from '../lib/workflows.mjs';
+test('duplicate imports do not duplicate persisted entities',()=>{let s=initialImport();for(let i=0;i<2;i++){s=importAction(s,'submit');s=importAction(s,'run')}assert.equal(s.status,'completed');assert.equal(s.ids.length,3)});
+for(const scenario of ['timeout','crash'])test(`${scenario} retries preserve the final result`,()=>{let s=importAction(initialImport(),'submit');s=importAction(s,'run',scenario);assert.equal(s.status,'failed');assert.equal(s.ids.length,scenario==='crash'?2:0);s=importAction(s,'retry');s=importAction(s,'run',scenario);assert.equal(s.status,'completed');assert.equal(s.ids.length,3);assert.equal(s.attempts,2)});
+test('invalid rows create explicit partial success',()=>{const s=importAction(importAction(initialImport(),'submit'),'run','invalid');assert.equal(s.status,'completed_with_errors');assert.deepEqual(s.ids,[25,4])});
+test('stale and duplicate snapshots cannot overwrite latest entity',()=>{const latest={version:3,status:'contained'};assert.deepEqual(applyIncident(latest,{version:1,status:'reported'}),latest);assert.deepEqual(applyIncident(latest,{version:3,status:'different'}),latest);assert.equal(applyIncident(latest,{version:4,status:'closed'}).status,'closed')});
+test('join validator prevents inflated XP totals',()=>{assert.equal(mergeLedger().total,45);assert.ok(mergeLedger(true,true).error);assert.equal(mergeLedger(true,false).total,75);assert.equal(mergeLedger(true,false).rows.length,5)});
+test('all routes have complete handbook content and valid references',()=>{assert.equal(workflows.length,7);assert.equal(new Set(workflows.map(w=>w.slug)).size,7);for(const w of workflows){assert.equal(w.steps.length,5);assert.ok(w.recipes.length>=2);assert.equal(w.checklist.length,5);for(const [,url] of w.sources)assert.equal(new URL(url).protocol,'https:')}});
